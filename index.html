@@ -107,7 +107,7 @@ section h2{letter-spacing:-.3px}.label{color:inherit}.money{letter-spacing:-.6px
 </div>
 
 <div class="dashboard-stats">
-  <div class="stat-box stat-blue"><b id="totalClientes">0</b><span>Clientes activos</span></div>
+  <div class="stat-box stat-blue"><b id="totalClientes">0</b><span>Clientes</span></div>
   <div class="stat-box stat-green"><b id="clientesDia">0</b><span>Al día</span></div>
   <div class="stat-box stat-orange"><b id="clientesAtrasados">0</b><span>Atrasados</span></div>
   <div class="stat-box stat-red"><b id="creditosMora">0</b><span>En mora</span></div>
@@ -293,7 +293,7 @@ section h2{letter-spacing:-.3px}.label{color:inherit}.money{letter-spacing:-.6px
 </section>
 
 <section id="historial">
-<h2>Historial</h2>
+<h2>Historial de movimientos</h2>
 <div class="card" style="margin:10px 0 12px;border:1px solid #dbe4f2;background:linear-gradient(135deg,#f7faff,#fff)">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
     <div>
@@ -305,10 +305,13 @@ section h2{letter-spacing:-.3px}.label{color:inherit}.money{letter-spacing:-.6px
   <div id="historicoDetalle" class="small" style="margin-top:9px"></div>
 </div>
 <div class="card" style="margin:10px 0 12px">
-  <label style="margin-top:0">🔎 Buscar en el historial</label>
-  <input id="buscarHistorial" placeholder="Buscar cliente, DNI o pago..." oninput="renderHistorial()" autocomplete="off">
-  <div class="small" style="margin-top:6px">Escribe el nombre o DNI de un cliente para ver rápidamente los pagos que ha realizado.</div>
+  <label style="margin-top:0" for="historialFecha">📅 Movimientos del día</label>
+  <input id="historialFecha" type="date" oninput="renderHistorial()" style="margin-bottom:8px">
+  <label for="buscarHistorial">🔎 Buscar cliente o concepto</label>
+  <input id="buscarHistorial" placeholder="Nombre, DNI o concepto..." oninput="renderHistorial()" autocomplete="off">
+  <div class="small" style="margin-top:6px">Se muestran cobros, préstamos entregados, ingresos y retiros de efectivo registrados en la fecha seleccionada.</div>
 </div>
+<div id="historialResumen" class="dashboard-stats" style="grid-template-columns:repeat(3,1fr)"></div>
 <div id="historialList" class="list"></div>
 </section>
 
@@ -452,7 +455,7 @@ function ingresarCapital(){
  if(val===null)return; val=Math.round(+val);if(!(val>0))return alert('Ingresa un monto válido.');
  let concepto=prompt('Concepto o procedencia (opcional):','Ingreso de capital');
  db.capital=+(db.capital+val);
- db.movimientosCapital.push({id:Date.now(),fecha:dateStr(new Date()),tipo:'ingreso',monto:+val,concepto:(concepto||'Ingreso de capital').trim()});
+ db.movimientosCapital.push({id:Date.now(),fecha:dateStr(new Date()),hora:new Date().toLocaleTimeString('es-PE',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',hour12:true}),horaOrden:new Date().toLocaleTimeString('en-GB',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',hour12:false}),tipo:'ingreso',monto:+val,concepto:(concepto||'Ingreso de capital').trim()});
  save();
  alert('Capital ingresado correctamente: '+money(val)+'\nCapital disponible: '+money(db.capital));
 }
@@ -463,7 +466,7 @@ function retirarCapital(){
  if(val>db.capital+0.005)return alert('El retiro no puede superar el capital disponible de '+money(db.capital)+'.');
  let concepto=prompt('Concepto del retiro o gasto (opcional):','Retiro / gasto');
  db.capital=+(db.capital-val);
- db.movimientosCapital.push({id:Date.now(),fecha:dateStr(new Date()),tipo:'retiro',monto:+val,concepto:(concepto||'Retiro / gasto').trim()});
+ db.movimientosCapital.push({id:Date.now(),fecha:dateStr(new Date()),hora:new Date().toLocaleTimeString('es-PE',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',hour12:true}),horaOrden:new Date().toLocaleTimeString('en-GB',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',hour12:false}),tipo:'retiro',monto:+val,concepto:(concepto||'Retiro / gasto').trim()});
  save();
  alert('Retiro registrado: '+money(val)+'\nCapital disponible: '+money(db.capital));
 }
@@ -584,7 +587,8 @@ function crearPrestamo(e){
   const clienteId=Number(elCliente.value);
   if(!clienteId || !db.clientes.some(c=>Number(c.id)===clienteId))return alert('Selecciona un cliente válido.');
   let total=Math.round(capital*(1+pct/100)), cuota=Math.floor(total/n);
-  let p={id:Date.now(),clienteId,capital,pct,total,n,semanal,cuota,inicio:fechaCreacion,pagadas:0,pendiente:total,cuotas:[]};
+  let ahoraRegistro=new Date();
+  let p={id:Date.now(),clienteId,capital,pct,total,n,semanal,cuota,inicio:fechaCreacion,fechaMovimiento:dateStr(ahoraRegistro),hora:ahoraRegistro.toLocaleTimeString('es-PE',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',hour12:true}),horaOrden:ahoraRegistro.toLocaleTimeString('en-GB',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',hour12:false}),pagadas:0,pendiente:total,cuotas:[]};
   let d=new Date(dp.getTime());
   for(let i=0;i<n;i++){
     while(d.getDay()===0)d.setDate(d.getDate()+1);
@@ -621,7 +625,8 @@ function registrarPagoCredito(pid,i){
  p.pendiente=+(p.cuotas.reduce((s,x)=>s+Math.max(0,x.monto-x.pagado),0));
  p.pagadas=p.cuotas.filter(x=>x.pagado>=x.monto-0.005).length;
  db.capital+=aplicado;
- db.pagos.push({id:Date.now(),fecha:dateStr(new Date()),clienteId:p.clienteId,monto:aplicado,recibido:+val,pid:p.id,cuotaInicial:q.i});
+ let ahoraPago=new Date();
+ db.pagos.push({id:Date.now(),fecha:dateStr(ahoraPago),hora:ahoraPago.toLocaleTimeString('es-PE',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',hour12:true}),horaOrden:ahoraPago.toLocaleTimeString('en-GB',{timeZone:'America/Lima',hour:'2-digit',minute:'2-digit',hour12:false}),clienteId:p.clienteId,monto:aplicado,recibido:+val,pid:p.id,cuotaInicial:q.i});
  marcarCobroAtendido(p.clienteId);
  save();
  let fechaPago=new Date().toLocaleDateString('es-PE',{day:'2-digit',month:'2-digit',year:'numeric'});
@@ -837,21 +842,42 @@ function renderCreditosHoy(){
 function renderHistorial(){
  const input=document.getElementById('buscarHistorial');
  const q=(input?.value||'').trim().toLowerCase();
- const pagos=db.pagos.map(x=>{
+ const fechaInput=document.getElementById('historialFecha');
+ if(fechaInput && !fechaInput.value) fechaInput.value=dateStr(new Date());
+ const fechaSeleccionada=fechaInput?.value||dateStr(new Date());
+ const eventos=[];
+ // Cobros/abonos recibidos
+ db.pagos.forEach(x=>{
    const c=cliente(x.clienteId);
-   return {...x, nombre:c?.nombre||'Cliente eliminado', dni:c?.dni||''};
- }).sort((a,b)=>b.fecha.localeCompare(a.fecha));
- if(q){
-   const encontrados=pagos.filter(x=>x.nombre.toLowerCase().includes(q)||String(x.dni).toLowerCase().includes(q));
-   historialList.innerHTML=encontrados.length?encontrados.map(x=>`<div class="row"><div><b>${x.nombre}</b><div class="small">${x.fecha} · Pago recibido</div></div><b class="success">+ ${money(x.monto)}</b></div>`).join(''):`<div class="row">No se encontraron pagos para «${q}».</div>`;
-   return;
- }
- const movimientos=[...pagos.map(x=>({fecha:x.fecha,tipo:'cobro',monto:x.monto,detalle:x.nombre})),...db.movimientosCapital.map(x=>({fecha:x.fecha,tipo:x.tipo,monto:x.monto,detalle:x.concepto}))].sort((a,b)=>b.fecha.localeCompare(a.fecha));
- historialList.innerHTML=movimientos.slice(0,30).map(x=>{
-   if(x.tipo==='ingreso')return `<div class="row"><div><b>Ingreso de capital</b><div class="small">${x.fecha} · ${x.detalle}</div></div><b style="color:#078453">+ ${money(x.monto)}</b></div>`;
-   if(x.tipo==='retiro')return `<div class="row"><div><b>Retiro / gasto</b><div class="small">${x.fecha} · ${x.detalle}</div></div><b style="color:#c52b44">− ${money(x.monto)}</b></div>`;
-   return `<div class="row"><div><b>${x.detalle}</b><div class="small">${x.fecha} · Cobro</div></div><b class="success">+ ${money(x.monto)}</b></div>`;
- }).join('')||'<div class="row">Sin movimientos.</div>';
+   eventos.push({fecha:x.fecha||'',hora:x.hora||'Hora no registrada',tipo:'cobro',horaOrden:x.horaOrden||'',monto:Number(x.monto||0),detalle:c?.nombre||'Cliente eliminado',dni:c?.dni||'',extra:'Pago recibido'});
+ });
+ // Capital entregado al crear un préstamo: salida de caja
+ db.prestamos.forEach(p=>{
+   const c=cliente(p.clienteId);
+   eventos.push({fecha:p.fechaMovimiento||p.inicio||'',hora:p.hora||'Hora no registrada',tipo:'prestamo',horaOrden:p.horaOrden||'',monto:Number(p.capital||0),detalle:c?.nombre||'Cliente eliminado',dni:c?.dni||'',extra:(p.semanal?'Crédito semanal':'Crédito diario')});
+ });
+ // Ingresos y retiros manuales de efectivo
+ (db.movimientosCapital||[]).forEach(x=>eventos.push({fecha:x.fecha||'',hora:x.hora||'Hora no registrada',tipo:x.tipo,horaOrden:x.horaOrden||'',monto:Number(x.monto||0),detalle:x.concepto||'',dni:'',extra:x.tipo==='ingreso'?'Ingreso de efectivo':'Retiro de efectivo'}));
+ const movimientosDelDia=eventos.filter(x=>x.fecha===fechaSeleccionada);
+ let lista=movimientosDelDia.slice();
+ if(q) lista=lista.filter(x=>(x.detalle||'').toLowerCase().includes(q)||String(x.dni||'').toLowerCase().includes(q)||(x.extra||'').toLowerCase().includes(q));
+ lista.sort((a,b)=>{
+   const ah=a.horaOrden||'', bh=b.horaOrden||'';
+   return bh.localeCompare(ah);
+ });
+ const entradas=movimientosDelDia.filter(x=>x.tipo==='cobro'||x.tipo==='ingreso').reduce((s,x)=>s+x.monto,0);
+ const salidas=movimientosDelDia.filter(x=>x.tipo==='prestamo'||x.tipo==='retiro').reduce((s,x)=>s+x.monto,0);
+ const resumen=document.getElementById('historialResumen');
+ if(resumen) resumen.innerHTML=`<div class="stat-box stat-green"><b>${money(entradas)}</b><span>Entradas</span></div><div class="stat-box stat-red"><b>${money(salidas)}</b><span>Salidas</span></div><div class="stat-box stat-blue"><b>${money(entradas-salidas)}</b><span>Balance del día</span></div>`;
+ const box=document.getElementById('historialList'); if(!box)return;
+ box.innerHTML=lista.length?lista.map(x=>{
+   let titulo='',signo='',color='';
+   if(x.tipo==='cobro'){titulo='Cobro recibido';signo='+';color='#078453';}
+   else if(x.tipo==='ingreso'){titulo='Ingreso de efectivo';signo='+';color='#078453';}
+   else if(x.tipo==='prestamo'){titulo='Préstamo entregado';signo='−';color='#c52b44';}
+   else {titulo='Retiro de efectivo';signo='−';color='#c52b44';}
+   return `<div class="row"><div style="min-width:0"><b>${titulo}</b><div>${x.detalle||x.extra||'Movimiento'}</div><div class="small">${x.hora} · ${x.extra||''}</div></div><b style="color:${color};white-space:nowrap">${signo} ${money(x.monto)}</b></div>`;
+ }).join(''):'<div class="row" style="display:block;text-align:center;padding:22px"><b>No hay movimientos para esta fecha.</b><div class="small" style="margin-top:5px">Prueba con otro día o registra un movimiento nuevo.</div></div>';
 }
 
 function render(){
@@ -894,9 +920,7 @@ function render(){
    document.getElementById('historicoDetalle').textContent=`${db.prestamos.length} crédito(s) registrados · ${activos.length} activo(s) · ${terminados.length} terminado(s). Este dato es histórico y no modifica ni recalcula tus préstamos.`;
  }
  const moraCapital=document.getElementById('saldoMoraCapital'); if(moraCapital)moraCapital.textContent=money(saldoMora);
- // En Inicio solo contamos clientes con al menos un crédito que conserve saldo pendiente.
- const clientesActivos=new Set(db.prestamos.filter(p=>Number(p.pendiente||0)>0.005).map(p=>p.clienteId));
- document.getElementById('totalClientes').textContent=clientesActivos.size;
+ document.getElementById('totalClientes').textContent=db.clientes.length;
  document.getElementById('clientesDia').textContent=clientesDia;
  document.getElementById('clientesAtrasados').textContent=clientesAtrasados.size;
  document.getElementById('creditosMora').textContent=creditosMora;
@@ -1547,7 +1571,7 @@ function renderCobrosHoyInicio(){
  const infoRevisados=revisados.length?`<div class="small" style="margin:8px 0 10px;color:#666">${revisados.length} cliente(s) atendido(s) o revisado(s) hoy; se ocultan de esta lista hasta mañana. <button class="btn" style="padding:5px 8px;margin-left:4px" onclick="document.getElementById('revisadosHoy').style.display=document.getElementById('revisadosHoy').style.display==='none'?'block':'none'">Ver revisados</button></div><div id="revisadosHoy" style="display:none;margin-bottom:10px">${revisados.map(g=>`<div class="row"><div><b>${g.cliente.nombre}</b><div class="small">${g.atrasos} cuota(s) atrasada(s) · Atendido/revisado hoy</div></div><button class="btn" style="padding:6px 9px" onclick="quitarCobroRevisado(${g.cliente.id})">↩ Mostrar</button></div>`).join('')}</div>`:'';
  const filas=visibles.map(g=>`<div class="row" style="cursor:pointer" onclick="verCliente(${g.cliente.id})">
   <div><b>${g.cliente.nombre}</b><div class="small">${g.atrasos?g.atrasos+' cuota(s) atrasada(s)':'Cuota(s) programada(s) hoy'}${g.items.length>g.atrasos?' · '+(g.items.length-g.atrasos)+' de hoy':''} · ${g.diarios&&g.semanales?'Diario + semanal':(g.semanales?'Semanal':'Diario')}</div></div>
-  <div style="text-align:right"><b>${money(g.monto)}</b><div class="small">Ver créditos ›</div><button class="btn" style="padding:6px 8px;margin-top:5px" onclick="event.stopPropagation();marcarCobroRevisado(${g.cliente.id})">🚫 No pagó</button></div>
+  <div style="text-align:right"><b>${money(g.monto)}</b><div class="small">Ver créditos ›</div><div style="display:flex;justify-content:flex-end;align-items:center;gap:7px;margin-top:5px"><button type="button" aria-label="Abrir WhatsApp" title="Abrir WhatsApp" style="width:30px;height:30px;min-width:30px;padding:0;border:0;border-radius:50%;background:#20c76a;color:#fff;font-size:20px;display:grid;place-items:center;box-shadow:none" onclick="event.stopPropagation();abrirWhatsApp(cliente(${g.cliente.id}), '')">☎</button><button class="btn" style="padding:6px 8px" onclick="event.stopPropagation();marcarCobroRevisado(${g.cliente.id})">🚫 No pagó</button></div></div>
  </div>`).join('');
  let paginacion='';
  if(totalPaginas>1) paginacion=`<div style="display:flex;align-items:center;justify-content:center;gap:6px;margin:10px 0 2px;flex-wrap:wrap">
@@ -1579,6 +1603,7 @@ function rowCobro(x,full=false){
  let late=x.q.fecha<dateStr(new Date()), c=cliente(x.p.clienteId), estado=late?'late':'pending', texto=late?'Atrasado':(x.q.pagado?'Parcial':'Pendiente');
  return `<div class="row"><div><b>${c.nombre}</b><div class="small">Cuota ${x.q.i} · ${x.q.fecha}</div></div><div style="text-align:right"><b>${money(x.q.monto-x.q.pagado)}</b><br><span class="badge ${estado}">${texto}</span> <button class="btn success" style="padding:6px 9px" onclick="cobrar(${x.p.id},${x.i})">Cobrar</button></div></div>`;
 }
+const fechaHistorialInicial=document.getElementById('historialFecha'); if(fechaHistorialInicial)fechaHistorialInicial.value=dateStr(new Date());
 render();
 setTimeout(notificacionJornada,800);
 </script>
